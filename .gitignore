@@ -1,0 +1,5 @@
+# temporary files
+*.asv
+
+# Simulink cache
+*.slxc
