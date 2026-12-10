@@ -16,11 +16,11 @@ umax = 5;                       % Maximum input, A
 % Equilibrium height, current, and output.
 
 % Equilibrium height and current
-hbar = 0.009; %meters
-ibar = sqrt(m*g/alpha*(hbar.^2)); 
+hbar = 0.009;
+ibar = sqrt(m*g*hbar^2/alpha);
 
 % Equilbrium output
-ybar = gamma * (hbar - s0);
+ybar = gamma*(hbar-s0);
 
 % Set initial conditions for simulation
 h0 = hbar;
@@ -31,124 +31,175 @@ Tf = 0.5;
 sim('maglevOpenLoop',Tf);
 
 % Plot Results: Measurement in V
-% figure(1);
-% plot(y.Time,y.Data);
-% grid on;
-% ylabel('Output y, V');
-
-%% Linearization
-% FILL IN YOUR WORK BELOW
-c1 = (2*alpha*ibar.^2)/(m*hbar.^3);
-c2 = -(2*alpha*ibar)/(m*hbar.^2);
-%dh'' = c1*dh - c2*di
-
-%TODO: insert work from slides
-
-%Transfer function- G(s) = (gamma * c2) / (s^2 - c1)
-a = 46.7^2; b = 1.614*a;
-s = tf('s');
-% G = b/(a - s^2);
-G = tf([-b], [1, 0, -a])
-
-
-%% PID controller design
-
-% step 1: make PD controller to address transient response
-
-%TODO fill in work from slides
-PM = deg2rad(45); 
-wc = 63;
-T = tan(PM) / wc
-
-k = (wc.^2 + a)*cos(PM) / b
-PD_Kp = -k
-PD_Kd = -k*T
-
-PD_C = tf([PD_Kd, PD_Kp], [1]);
-
-PD_L = PD_C * G;
-PD_T = feedback(PD_L, 1) %closed loop tf
-
-%coeff match -> wn = 62/35 ; damping = 0.6
-% -> Ts = 0.1
-% But steady state error so add I
-%%%%%%%%%%%%%%
-
-p = -4/3;
-tmp0 = b*k - a
-tmp1 = b*k*T;
-
-
-PID_Kp = PD_Kp + tmp1*p/b;
-PID_Kd = PD_Kd + p/b;
-PID_Ki = tmp0*p/b;
-PID_C = tf([PID_Kd, PID_Kp, PID_Ki], [1, 0])
-
-
-%%%%%
-
-Kp = PID_Kp 
-Ki = PID_Ki
-Kd = PID_Kd
-
-
-%% Pre-filter to shape reference
-% FILL IN YOUR WORK BELOW
-F = tf([Ki], [Kd, Kp, Ki]);
-
-%% Stability Margins
-% FILL IN YOUR WORK BELOW
-PID_L = PID_C * G;
-clear margin
-figure(1)
-clf
-margin(PID_L)
-
-
-
-%% Nonlinear Simulation
-% FILL IN YOUR WORK BELOW: Add your controller to Simulink diagram and 
-% generate plots for various reference commands.
-
-% Set Simulation Parameters
-NoiseVariance = 5e-5;          % Sensor noise variance, m^2
-StepValue     = 1.43; %0.004*gamma    % Magnitude of step, V  
-StepTime      =    5;           % Time when step input occurs, sec
-h0 = s0;                        % Initial ball position, m
-hdot0 = 0;                      % Initial ball velocity, m/s
-
-% Select reference signal: Step Input
-%  RefSignal=1 for  step input
-%  RefSignal=2 for  squarewave input
-%  RefSignal=3 for  staircase input
-RefSignal = 1;          % Index used by Reference Selector block
-
-% Simulate
-Tf = 15;
-sim('maglevClosedLoop',Tf);
-
-% Plot Results: Measurement in V
-figure(2);
-clf
-
-subplot(4,1,1)
+figure(1);
 plot(y.Time,y.Data);
 grid on;
 ylabel('Output y, V');
 
+%% Linearization
+% FILL IN YOUR WORK BELOW
+s = tf('s');
 
-subplot(4,1,2)
-plot(i.Time,i.Data);
+a = 2*alpha*ibar^2/(m*hbar^3);
+b = -2*alpha*ibar/(m*hbar^2);
+
+H = b/(s^2-a);
+G = gamma*H;
+
+%% PID controller design
+% FILL IN YOUR WORK BELOW
+pdes = [-1.4 -60 -60];
+Ddes = poly(pdes);
+
+B = -gamma*b;
+
+Kd = -Ddes(2)/B;
+Kp = -(Ddes(3)+a)/B;
+Ki = -Ddes(4)/B;
+
+K = Kp + Ki/s + Kd*s;
+
+T1 = feedback(G*K,1);
+U1 = feedback(K,G);
+
+pole(T1)
+stepinfo(1.43*T1)
+
+t = 0:0.001:8;
+
+figure;
+step(1.43*T1,t);
 grid on;
-ylabel('Output i, A');
+title('1-DOF Output Step Response');
+ylabel('\delta y (V)');
 
-subplot(4,1,3)
-plot(h.Time,h.Data);
+%% Pre-filter to shape reference
+% FILL IN YOUR WORK BELOW
+F = tf(Ki,[Kd Kp Ki]);
+
+T2 = minreal(F*T1);
+U2 = minreal(F*U1);
+
+figure;
+
+subplot(2,1,1);
+step(1.43*T1,1.43*T2,t);
 grid on;
-ylabel('Output h, m');
+legend('1-DOF','2-DOF');
+ylabel('\delta y (V)');
+title('Output Response Comparison');
 
-
-subplot(4,1,4)
-plot(r.Time,r.Data);
+subplot(2,1,2);
+step(1.43*U2,t);
 grid on;
-ylabel('reference r, V');
+xlabel('Time (s)');
+ylabel('\delta i (A)');
+title('2-DOF Control Current');
+
+stepinfo(1.43*T2)
+dcgain(F)
+
+%% Stability Margins
+% FILL IN YOUR WORK BELOW
+L = G*K;
+
+figure;
+margin(L);
+grid on;
+title('Open-Loop Stability Margins');
+
+[Gm,Pm,Wcg,Wcp] = margin(L);
+
+fprintf('Gain Margin: %.2f dB\n',20*log10(Gm));
+fprintf('Phase Margin: %.2f degrees\n',Pm);
+fprintf('Gain Crossover: %.2f rad/s\n',Wcp);
+
+allmargin(L)
+isstable(T1)
+
+%% Nonlinear Simulation
+% FILL IN YOUR WORK BELOW: Add your controller to Simulink diagram and 
+% generate plots for various reference commands.
+% Controller sample time
+Ts = 0.001;
+
+% Discretize reference pre-compensator
+Fd = c2d(F,Ts,'zoh');
+[Fdnum,Fdden] = tfdata(Fd,'v');
+
+% Set Simulation Parameters
+NoiseVariance = 5e-5;
+StepValue = 0.004*gamma;
+StepTime = 5;
+
+% Initial conditions
+h0 = hbar;
+hdot0 = 0;
+
+% Reference signal selection
+% 1 = Step
+% 2 = Square wave
+% 3 = Staircase
+RefSignal = 1;
+
+% Simulation duration
+if RefSignal == 1
+    Tf = 15;
+else
+    Tf = 60;
+end
+
+% Run nonlinear simulation
+out = sim('maglevClosedLoop', ...
+    'StopTime',num2str(Tf), ...
+    'ReturnWorkspaceOutputs','on');
+
+% Extract simulation results
+y = out.y;
+i = out.i;
+r = out.r;
+h = out.h;
+rpos = out.rpos;
+
+% Convert reference to absolute voltage
+rabs = r.Data + ybar;
+
+% Calculate height without sensor noise
+htrue = y.Data/gamma + s0;
+
+% Plot nonlinear response
+figure;
+
+subplot(3,1,1);
+plot(y.Time,y.Data,'b','LineWidth',1.5);
+hold on;
+plot(r.Time,rabs,'r--','LineWidth',1.5);
+grid on;
+ylabel('Voltage (V)');
+legend('Output','Reference');
+title('Nonlinear Closed-Loop Response');
+
+subplot(3,1,2);
+plot(y.Time,htrue*1000,'b','LineWidth',1.5);
+hold on;
+plot(rpos.Time,rpos.Data*1000,'r--','LineWidth',1.5);
+grid on;
+ylabel('Height (mm)');
+legend('Output','Reference');
+
+subplot(3,1,3);
+plot(i.Time,i.Data,'b','LineWidth',1.5);
+hold on;
+yline(umax,'r--');
+yline(0,'r--');
+grid on;
+ylabel('Current (A)');
+xlabel('Time (s)');
+
+%% Generate Hardware Data File
+
+[Fnum,Fden] = tfdata(F,'v');
+
+save('LabData.mat','Ki','Kp','Kd','Fnum','Fden');
+
+
