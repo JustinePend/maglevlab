@@ -1,4 +1,6 @@
+%% f
 %% Magnetic Levitation Control Design
+clear; close all; clc;
 
 %% Model Parameters
 m = 20e-3;                    % Mass, kg
@@ -35,6 +37,7 @@ figure(1);
 plot(y.Time,y.Data);
 grid on;
 ylabel('Output y, V');
+title('Verification of equilibrium');
 
 %% Linearization
 % FILL IN YOUR WORK BELOW
@@ -57,13 +60,16 @@ Kd = -Ddes(2)/B;
 Kp = -(Ddes(3)+a)/B;
 Ki = -Ddes(4)/B;
 
-K = Kp + Ki/s + Kd*s;
+tauD = 1e-3;   % derivative filter
+K = Kp + Ki/s + Kd*s/(tauD*s + 1);
 
 T1 = feedback(G*K,1);
 U1 = feedback(K,G);
 
-pole(T1)
-stepinfo(1.43*T1)
+fprintf('Poles of T1: \n');
+disp(pole(T1));
+fprintf('T1 step info of magnitude 1.43: \n');
+disp(stepinfo(1.43*T1));
 
 t = 0:0.001:8;
 
@@ -85,19 +91,21 @@ figure;
 subplot(2,1,1);
 step(1.43*T1,1.43*T2,t);
 grid on;
-legend('1-DOF','2-DOF');
+legend('1-DOF','2-DOF', 'Location', 'best');
 ylabel('\delta y (V)');
 title('Output Response Comparison');
 
 subplot(2,1,2);
-step(1.43*U2,t);
+step(1.43*U1, 1.43*U2,t);
 grid on;
-xlabel('Time (s)');
+legend('1-DOF','2-DOF', 'Location', 'best');
 ylabel('\delta i (A)');
-title('2-DOF Control Current');
+title('Control Current Comparison');
+ylim([-10, inf]);   % avoid filtered 1-DOF very negative value
 
-stepinfo(1.43*T2)
-dcgain(F)
+fprintf('T2 step info of magnitude 1.43: \n');
+disp(stepinfo(1.43*T2));
+fprintf('DC Gain of F: %g\n', dcgain(F));
 
 %% Stability Margins
 % FILL IN YOUR WORK BELOW
@@ -114,8 +122,13 @@ fprintf('Gain Margin: %.2f dB\n',20*log10(Gm));
 fprintf('Phase Margin: %.2f degrees\n',Pm);
 fprintf('Gain Crossover: %.2f rad/s\n',Wcp);
 
-allmargin(L)
-isstable(T1)
+fprintf('L all margin info: \n');
+disp(allmargin(L));
+if isstable(T1)
+    fprintf('T1 is stable\n');
+else
+    fprintf('T1 is not stable\n');
+end
 
 %% Nonlinear Simulation
 % FILL IN YOUR WORK BELOW: Add your controller to Simulink diagram and 
@@ -129,7 +142,6 @@ Fd = c2d(F,Ts,'zoh');
 
 % Set Simulation Parameters
 NoiseVariance = 5e-5;
-StepValue = 0.004*gamma;
 StepTime = 5;
 
 % Initial conditions
@@ -142,59 +154,64 @@ hdot0 = 0;
 % 3 = Staircase
 RefSignal = 1;
 
-% Simulation duration
-if RefSignal == 1
-    Tf = 15;
-else
-    Tf = 60;
+for factor = [0.004, 0.008, 0.012]
+    StepValue = factor*gamma;
+
+    % Simulation duration
+    if RefSignal == 1
+        Tf = 15;
+    else
+        Tf = 60;
+    end
+
+    % Run nonlinear simulation
+    out = sim('maglevClosedLoop', ...
+        'StopTime',num2str(Tf), ...
+        'ReturnWorkspaceOutputs','on');
+
+    % Extract simulation results
+    y = out.y;
+    i = out.i;
+    r = out.r;
+    h = out.h;
+    rpos = out.rpos;
+
+    % Convert reference to absolute voltage
+    rabs = r.Data + ybar;
+
+    % Calculate height without sensor noise
+    htrue = y.Data/gamma + s0;
+
+    % Plot nonlinear response
+    figure;
+
+    subplot(3,1,1);
+    plot(y.Time,y.Data,'b','LineWidth',1.5);
+    hold on;
+    plot(r.Time,rabs,'r--','LineWidth',1.5);
+    grid on;
+    ylabel('Voltage (V)');
+    legend('Output','Reference');
+    title(['Nonlinear Closed-Loop Response, ', ...
+        sprintf('Step size: %g V\n', StepValue)]);
+
+    subplot(3,1,2);
+    plot(y.Time,htrue*1000,'b','LineWidth',1.5);
+    hold on;
+    plot(rpos.Time,rpos.Data*1000,'r--','LineWidth',1.5);
+    grid on;
+    ylabel('Height (mm)');
+    legend('Output','Reference');
+
+    subplot(3,1,3);
+    plot(i.Time,i.Data,'b','LineWidth',1.5);
+    hold on;
+    yline(umax,'r--');
+    yline(0,'r--');
+    grid on;
+    ylabel('Current (A)');
+    xlabel('Time (s)');
 end
-
-% Run nonlinear simulation
-out = sim('maglevClosedLoop', ...
-    'StopTime',num2str(Tf), ...
-    'ReturnWorkspaceOutputs','on');
-
-% Extract simulation results
-y = out.y;
-i = out.i;
-r = out.r;
-h = out.h;
-rpos = out.rpos;
-
-% Convert reference to absolute voltage
-rabs = r.Data + ybar;
-
-% Calculate height without sensor noise
-htrue = y.Data/gamma + s0;
-
-% Plot nonlinear response
-figure;
-
-subplot(3,1,1);
-plot(y.Time,y.Data,'b','LineWidth',1.5);
-hold on;
-plot(r.Time,rabs,'r--','LineWidth',1.5);
-grid on;
-ylabel('Voltage (V)');
-legend('Output','Reference');
-title('Nonlinear Closed-Loop Response');
-
-subplot(3,1,2);
-plot(y.Time,htrue*1000,'b','LineWidth',1.5);
-hold on;
-plot(rpos.Time,rpos.Data*1000,'r--','LineWidth',1.5);
-grid on;
-ylabel('Height (mm)');
-legend('Output','Reference');
-
-subplot(3,1,3);
-plot(i.Time,i.Data,'b','LineWidth',1.5);
-hold on;
-yline(umax,'r--');
-yline(0,'r--');
-grid on;
-ylabel('Current (A)');
-xlabel('Time (s)');
 
 %% Generate Hardware Data File
 
