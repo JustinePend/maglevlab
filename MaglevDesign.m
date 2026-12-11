@@ -154,7 +154,7 @@ hdot0 = 0;
 % 3 = Staircase
 RefSignal = 1;
 
-for factor = [0.004, 0.008, 0.012]
+for factor = [0.004, 0.008, 0.016]
     StepValue = factor*gamma;
 
     % Simulation duration
@@ -191,7 +191,7 @@ for factor = [0.004, 0.008, 0.012]
     plot(r.Time,rabs,'r--','LineWidth',1.5);
     grid on;
     ylabel('Voltage (V)');
-    legend('Output','Reference');
+    legend('Output','Reference', 'Location', 'best');
     title(['Nonlinear Closed-Loop Response, ', ...
         sprintf('Step size: %g V\n', StepValue)]);
 
@@ -201,7 +201,7 @@ for factor = [0.004, 0.008, 0.012]
     plot(rpos.Time,rpos.Data*1000,'r--','LineWidth',1.5);
     grid on;
     ylabel('Height (mm)');
-    legend('Output','Reference');
+    legend('Output','Reference', 'Location', 'best');
 
     subplot(3,1,3);
     plot(i.Time,i.Data,'b','LineWidth',1.5);
