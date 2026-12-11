@@ -1,0 +1,44 @@
+MaglevDesign
+Poles of T1: 
+ -859.4651
+  -95.0872
+  -44.0476
+   -1.4001
+
+T1 step info of magnitude 1.43: 
+         RiseTime: 0.0086
+    TransientTime: 2.4691
+     SettlingTime: 2.4691
+      SettlingMin: 1.2935
+      SettlingMax: 2.2430
+        Overshoot: 56.8563
+       Undershoot: 0
+             Peak: 2.2430
+         PeakTime: 0.0620
+
+T2 step info of magnitude 1.43: 
+         RiseTime: 1.5697
+    TransientTime: 2.8280
+     SettlingTime: 2.8280
+      SettlingMin: 1.2933
+      SettlingMax: 1.4290
+        Overshoot: 0
+       Undershoot: 0
+             Peak: 1.4290
+         PeakTime: 5.2298
+
+DC Gain of F: 1
+Gain Margin: -8.56 dB
+Phase Margin: 61.52 degrees
+Gain Crossover: 117.23 rad/s
+L all margin info: 
+     GainMargin: [0.3732 Inf]
+    GMFrequency: [6.4434 Inf]
+    PhaseMargin: 61.5171
+    PMFrequency: 117.2326
+    DelayMargin: 0.0092
+    DMFrequency: 117.2326
+         Stable: 1
+
+T1 is stable
+diary off
